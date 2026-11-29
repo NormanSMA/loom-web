@@ -40,7 +40,7 @@ const FOLDERS: readonly FolderProject[] = [
     summaryEs: 'Orquestador local, daemon HTTP y servidor MCP.',
     summaryEn: 'Local orchestrator, HTTP daemon, and MCP server.',
     worktreePath: '.loom/worktrees/loom-core-sync',
-    lastGate: 'cargo test · 41 pass · 0 warn',
+    lastGate: 'cargo test · 54+ pass · 0 warn',
     activeSession: 'sess_9f2a · claude + codex',
     brands: [
       { name: 'Claude', src: '/brands/claude.svg' },
@@ -115,8 +115,8 @@ const AGENT_STATES: readonly StateDefinition[] = [
     labelEn: 'Debugging',
     detailEs: 'Ejecutando compuertas de lint, tipos y tests en worktree.',
     detailEn: 'Running lint, typecheck, and test gates inside worktree.',
-    accentClass: 'border-[var(--accent-blue)] bg-[var(--accent-blue-soft)] text-[var(--text-primary)]',
-    badgeClass: 'text-[var(--accent-blue)]',
+    accentClass: 'border-[var(--accent-amber)] bg-[var(--accent-amber)]/15 text-[var(--text-primary)]',
+    badgeClass: 'text-[var(--accent-amber)]',
   },
 ];
 
@@ -245,7 +245,7 @@ function StateMicroSvg({ state, size = 'sm' }: { readonly state: AgentState; rea
           width="4"
           height="4"
           rx="1"
-          fill="#3b82f6"
+          fill="#f59e0b"
           className="loom-diag-cascade"
           style={{ animationDelay: `${step * 150}ms` }}
         />
@@ -277,6 +277,7 @@ export function GlassWorkbench() {
   const triggerAgentState = (state: AgentState): void => {
     setActiveState(state);
     window.dispatchEvent(new CustomEvent('loom:state-accent', { detail: state }));
+    window.dispatchEvent(new CustomEvent('loom:state', { detail: state }));
   };
 
   return (
@@ -479,33 +480,44 @@ export function GlassWorkbench() {
                 {t.playgroundHeading}
               </span>
               <span className="font-mono text-[11px] text-[var(--accent-blue)]">
-                loom:state-accent
+                loom:state
               </span>
             </div>
 
-            {/* Top notch preview bar */}
-            <div className="mt-4 rounded-b-2xl rounded-t-lg border border-[var(--border-strong)] bg-[var(--bg-void)]/95 p-4 shadow-xl">
+            {/* Integrated LOOM_ISLAND notch preview */}
+            <div className="mt-4 rounded-b-2xl rounded-t-md border border-[var(--border-strong)] bg-[var(--bg-void)]/95 p-4 shadow-xl">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-3">
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-elevated)]">
                     <StateMicroSvg state={activeState} size="lg" />
                   </div>
                   <div className="min-w-0">
-                    <p className="font-mono text-[10px] tracking-[0.2em] text-[var(--text-muted)]">
-                      {t.notchPrefix}
-                    </p>
+                    <div className="flex items-center gap-2">
+                      <p className="font-mono text-[10px] tracking-[0.2em] text-[var(--text-muted)]">
+                        {t.notchPrefix}
+                      </p>
+                      <span className="font-mono text-[10px] text-[var(--text-muted)]">·</span>
+                      <span className="truncate font-mono text-[10px] text-[var(--accent-blue)]">
+                        {inspectedProject?.name ?? 'Loom'}
+                      </span>
+                    </div>
                     <p className="truncate font-mono text-sm font-medium text-[var(--text-primary)]">
                       {currentStateDef ? (lang === 'es' ? currentStateDef.labelEs : currentStateDef.labelEn) : ''}
                     </p>
                   </div>
                 </div>
-                <span
-                  className={`shrink-0 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2 py-1 font-mono text-[10px] uppercase ${
-                    currentStateDef?.badgeClass ?? 'text-[var(--accent-blue)]'
-                  }`}
-                >
-                  {activeState}
-                </span>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <span
+                    className={`rounded-md border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2 py-1 font-mono text-[10px] uppercase ${
+                      currentStateDef?.badgeClass ?? 'text-[var(--accent-blue)]'
+                    }`}
+                  >
+                    {activeState}
+                  </span>
+                  <span className="hidden rounded-md border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2 py-1 font-mono text-[10px] text-[var(--text-muted)] sm:inline">
+                    127.0.0.1
+                  </span>
+                </div>
               </div>
 
               <p className="mt-3 border-t border-[var(--border-hairline)] pt-2.5 text-xs text-[var(--text-secondary)]">

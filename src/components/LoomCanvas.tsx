@@ -7,7 +7,7 @@ const STATE_ACCENTS: Record<LoomStateName, readonly [number, number, number]> = 
   thinking: [0.13, 0.77, 0.37],
   reading: [0.94, 0.27, 0.27],
   analysing: [0.23, 0.51, 0.96],
-  debugging: [0.38, 0.65, 0.98],
+  debugging: [0.96, 0.62, 0.04],
 };
 
 const DEFAULT_ACCENT: readonly [number, number, number] = STATE_ACCENTS.analysing;
@@ -456,6 +456,7 @@ export function LoomCanvas() {
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
     window.addEventListener('resize', handleResize, { passive: true });
     window.addEventListener('loom:state-accent', handleAccentEvent);
+    window.addEventListener('loom:state', handleAccentEvent);
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     startLoop();
@@ -467,6 +468,7 @@ export function LoomCanvas() {
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('loom:state-accent', handleAccentEvent);
+      window.removeEventListener('loom:state', handleAccentEvent);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       planeGeometry.dispose();
       planeMaterial.dispose();

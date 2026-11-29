@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { playLandingSound } from '../scripts/sound';
 
 type Lang = 'es' | 'en';
-type IslandState = 'thinking' | 'reading' | 'analysing' | 'debugging';
+type SlashCommandId = 'orquestar' | 'plan' | 'save' | 'retomar';
+type PipelineStageId = 'jev' | 'cuestionario' | 'dag' | 'pngs';
 
 interface FrameCopy {
   readonly title: string;
@@ -31,7 +32,7 @@ const ORBITAL_NODES: readonly OrbitalNode[] = [
 
 const WORKTREE_LANES = [
   { branch: '.loom/worktrees/core-daemon', gate: 'fmt + clippy', status: 'PASS', y: 44, color: '#3b82f6' },
-  { branch: '.loom/worktrees/privacy-gate', gate: '42 tests', status: 'PASS', y: 96, color: '#22c55e' },
+  { branch: '.loom/worktrees/privacy-gate', gate: '54+ tests', status: 'PASS', y: 96, color: '#22c55e' },
   { branch: '.loom/worktrees/tauri-island', gate: '0 warnings', status: 'LIVE', y: 148, color: '#60a5fa' },
 ] as const;
 
@@ -39,32 +40,58 @@ const EQUALIZER_BARS: readonly number[] = [3, 5, 4, 6, 7, 5, 6, 4, 7, 6, 5, 7, 4
 const EQUALIZER_ROWS = [6, 5, 4, 3, 2, 1, 0] as const;
 const RING_DOTS = Array.from({ length: 24 }, (_, idx) => idx);
 
-const ISLAND_PILLS: Record<IslandState, { es: string; en: string; dotClass: string; activeCells: readonly number[] }> = {
-  thinking: {
-    es: 'Pensando...',
-    en: 'Thinking...',
-    dotClass: 'bg-[var(--accent-green)]',
-    activeCells: [0, 2, 4, 6, 8],
+interface SlashCommandSpec {
+  readonly id: SlashCommandId;
+  readonly command: string;
+  readonly activeStages: readonly PipelineStageId[];
+  readonly summaryEs: string;
+  readonly summaryEn: string;
+  readonly vaultTarget: string;
+}
+
+const SLASH_COMMAND_IDS: readonly SlashCommandId[] = ['orquestar', 'plan', 'save', 'retomar'] as const;
+
+const SLASH_COMMANDS: Record<SlashCommandId, SlashCommandSpec> = {
+  orquestar: {
+    id: 'orquestar',
+    command: '/orquestar',
+    activeStages: ['jev', 'cuestionario', 'dag', 'pngs'],
+    summaryEs: 'Lanza entrevista Jev, fija alcance en cuestionario, ejecuta grafo DAG y captura PNGs.',
+    summaryEn: 'Starts Jev interview, locks scope via questionnaire, runs DAG graph, and captures PNGs.',
+    vaultTarget: 'wiki/projects/loom/status.md · DAG + PNGs',
   },
-  reading: {
-    es: 'Leyendo docs',
-    en: 'Reading docs',
-    dotClass: 'bg-[var(--accent-red)]',
-    activeCells: [1, 3, 4, 5, 7],
+  plan: {
+    id: 'plan',
+    command: '/plan',
+    activeStages: ['jev', 'cuestionario'],
+    summaryEs: 'Alinea arquitectura con Jev y bloquea criterios de aceptación antes de editar.',
+    summaryEn: 'Aligns architecture with Jev and locks acceptance criteria before editing.',
+    vaultTarget: 'wiki/ia/contrato-agentes.md · scope lock',
   },
-  analysing: {
-    es: 'Analizando',
-    en: 'Analysing',
-    dotClass: 'bg-[var(--accent-blue)]',
-    activeCells: [0, 1, 2, 3, 5, 6, 7, 8],
+  save: {
+    id: 'save',
+    command: '/save',
+    activeStages: ['dag', 'pngs'],
+    summaryEs: 'Guarda decisiones, compuertas y evidencias visuales en la bóveda Obsidian.',
+    summaryEn: 'Persists decisions, gate outputs, and visual proofs into the Obsidian vault.',
+    vaultTarget: 'C:\\claude-mem\\wiki\\projects\\status.md',
   },
-  debugging: {
-    es: 'Depurando',
-    en: 'Debugging',
-    dotClass: 'bg-[var(--accent-amber)]',
-    activeCells: [0, 4, 8, 2, 6],
+  retomar: {
+    id: 'retomar',
+    command: '/retomar',
+    activeStages: ['jev', 'dag'],
+    summaryEs: 'Recupera cápsula activa desde Obsidian y reanuda nodos pendientes del DAG.',
+    summaryEn: 'Restores active context capsule from Obsidian and resumes pending DAG nodes.',
+    vaultTarget: 'obsidian://claude-mem · capsule restore',
   },
 };
+
+const PIPELINE_STAGES: readonly { id: PipelineStageId; es: string; en: string }[] = [
+  { id: 'jev', es: 'Jev', en: 'Jev' },
+  { id: 'cuestionario', es: 'Cuestionario', en: 'Questionnaire' },
+  { id: 'dag', es: 'DAG', en: 'DAG' },
+  { id: 'pngs', es: 'PNGs', en: 'PNGs' },
+];
 
 const COPY: Record<
   Lang,
@@ -81,8 +108,11 @@ const COPY: Record<
     telemetryCol: string;
     telemetryRing: string;
     telemetryGates: string;
-    islandShortcut: string;
-    islandCaption: string;
+    orchestratorBadge: string;
+    orchestratorPipelineLabel: string;
+    orchestratorContractLabel: string;
+    orchestratorContractSteps: readonly [string, string, string, string];
+    orchestratorCaption: string;
   }
 > = {
   es: {
@@ -105,11 +135,11 @@ const COPY: Record<
         subtitle: 'Pulso de carga por agente y anillo de salud en tiempo real.',
       },
       {
-        title: 'Isla flotante de escritorio',
-        subtitle: 'Notch superior con estado vivo y atajo global de bandeja.',
+        title: 'Orquestador /orquestar, Jev y memoria Obsidian',
+        subtitle: 'Comandos slash, entrevista Jev, grafo DAG paralelo y contrato unificado.',
       },
     ],
-    worktreeBadge: '42 tests · 0 warnings',
+    worktreeBadge: '54+ tests · 0 warnings',
     worktreeSummary: 'Aislamiento Git verificable',
     orbitCenter: 'LOOM',
     orbitCaption: '7 adaptadores activos sobre bus local',
@@ -119,8 +149,16 @@ const COPY: Record<
     telemetryCol: 'COL',
     telemetryRing: 'GATES',
     telemetryGates: '100%',
-    islandShortcut: 'Ctrl+Shift+L · Bandeja Tauri v2',
-    islandCaption: 'Selecciona un estado para simular el notch',
+    orchestratorBadge: 'contrato-agentes.md · Obsidian',
+    orchestratorPipelineLabel: 'Pipeline activo',
+    orchestratorContractLabel: 'Contrato unificado',
+    orchestratorContractSteps: [
+      'Lee repo y memoria',
+      'Diff mínimo aislado',
+      'Gate fmt + clippy + test',
+      'Persiste wiki Obsidian',
+    ],
+    orchestratorCaption: 'Pulsa un comando slash',
   },
   en: {
     headline: 'Five frames of frictionless local orchestration.',
@@ -142,11 +180,11 @@ const COPY: Record<
         subtitle: 'Per-agent pulse equalizer and concentric gate health ring.',
       },
       {
-        title: 'Frameless desktop island',
-        subtitle: 'Top-notch live state indicator with global tray shortcut.',
+        title: 'Orchestrator /orquestar, Jev & Obsidian memory',
+        subtitle: 'Slash commands, Jev interview, parallel DAG graph, and unified contract.',
       },
     ],
-    worktreeBadge: '42 tests · 0 warnings',
+    worktreeBadge: '54+ tests · 0 warnings',
     worktreeSummary: 'Verifiable Git isolation',
     orbitCenter: 'LOOM',
     orbitCaption: '7 active adapters on local bus',
@@ -156,8 +194,16 @@ const COPY: Record<
     telemetryCol: 'COL',
     telemetryRing: 'GATES',
     telemetryGates: '100%',
-    islandShortcut: 'Ctrl+Shift+L · Tauri v2 Tray',
-    islandCaption: 'Pick a state to preview the notch',
+    orchestratorBadge: 'contrato-agentes.md · Obsidian',
+    orchestratorPipelineLabel: 'Active pipeline',
+    orchestratorContractLabel: 'Unified contract',
+    orchestratorContractSteps: [
+      'Read repo & vault',
+      'Minimal isolated diff',
+      'Gate fmt + clippy + test',
+      'Persist Obsidian wiki',
+    ],
+    orchestratorCaption: 'Pick a slash command',
   },
 };
 
@@ -180,7 +226,7 @@ export function CarretReel() {
   const [lang, setLang] = useState<Lang>('es');
   const [activeFrame, setActiveFrame] = useState<number>(0);
   const [hoveredCol, setHoveredCol] = useState<number>(4);
-  const [islandState, setIslandState] = useState<IslandState>('thinking');
+  const [activeSlash, setActiveSlash] = useState<SlashCommandId>('orquestar');
   const trackRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -232,7 +278,7 @@ export function CarretReel() {
   const counterLabel = `0${activeFrame + 1} / 05`;
   const [frame0, frame1, frame2, frame3, frame4] = t.frames;
   const activeColVal = EQUALIZER_BARS[hoveredCol] ?? 6;
-  const activeIslandMeta = ISLAND_PILLS[islandState];
+  const activeSlashSpec = SLASH_COMMANDS[activeSlash];
 
   const scrollToCard = (index: number): void => {
     playLandingSound('shutter');
@@ -245,10 +291,9 @@ export function CarretReel() {
     }
   };
 
-  const selectIslandState = (next: IslandState): void => {
-    if (next !== islandState) playLandingSound('shutter');
-    setIslandState(next);
-    window.dispatchEvent(new CustomEvent('loom:state-accent', { detail: next }));
+  const selectSlashCommand = (next: SlashCommandId): void => {
+    if (next !== activeSlash) playLandingSound('shutter');
+    setActiveSlash(next);
   };
 
   return (
@@ -683,72 +728,110 @@ export function CarretReel() {
               <h3 className="text-lg font-semibold text-[var(--text-primary)]">
                 {frame4.title}
               </h3>
-              <span className="font-mono text-xs text-[var(--text-muted)]">
-                {t.islandShortcut}
+              <span className="rounded-full border border-[var(--accent-blue)]/30 bg-[var(--accent-blue-soft)] px-3 py-1 font-mono text-xs text-[var(--accent-blue)]">
+                {t.orchestratorBadge}
               </span>
             </div>
 
-            <div className="mt-6 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-void)]/90 p-4">
-              <div className="mx-auto flex w-full max-w-md items-center justify-between gap-3 rounded-b-2xl rounded-t-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-4 py-3 shadow-xl">
-                <div className="flex items-center gap-3">
-                  <div
-                    className="grid grid-cols-3 gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-void)] p-1.5"
-                    aria-hidden="true"
-                  >
-                    {Array.from({ length: 9 }, (_, cell) => {
-                      const active = activeIslandMeta.activeCells.includes(cell);
-                      return (
-                        <span
-                          key={`island-cell-${cell}`}
-                          className={`h-2 w-2 rounded-[2px] transition-all ${
-                            active
-                              ? `scale-100 opacity-100 ${activeIslandMeta.dotClass}`
-                              : 'scale-75 bg-[var(--dot-inactive)] opacity-45'
-                          }`}
-                        />
-                      );
-                    })}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="font-mono text-[10px] uppercase tracking-widest text-[var(--text-muted)]">
-                      LOOM_ISLAND
-                    </p>
-                    <p className="truncate font-mono text-xs text-[var(--text-primary)]">
-                      {activeIslandMeta[lang]}
-                    </p>
-                  </div>
-                </div>
-                <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-void)] px-2 py-1 font-mono text-[10px] text-[var(--accent-blue)]">
-                  127.0.0.1
-                </span>
-              </div>
-
-              <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-                {(Object.keys(ISLAND_PILLS) as IslandState[]).map((key) => {
-                  const meta = ISLAND_PILLS[key];
-                  const selected = islandState === key;
+            <div className="mt-6 space-y-4 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-void)]/90 p-4">
+              {/* Interactive slash commands */}
+              <div
+                className="flex flex-wrap items-center gap-2"
+                role="group"
+                aria-label="Slash commands"
+              >
+                {SLASH_COMMAND_IDS.map((cmdId) => {
+                  const cmd = SLASH_COMMANDS[cmdId];
+                  const selected = activeSlash === cmd.id;
                   return (
                     <button
-                      key={key}
+                      key={cmd.id}
                       type="button"
-                      onClick={() => selectIslandState(key)}
+                      onClick={() => selectSlashCommand(cmd.id)}
                       aria-pressed={selected}
-                      className={`min-h-11 rounded-full border px-3.5 font-mono text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)] ${
+                      className={`min-h-11 rounded-xl border px-3.5 font-mono text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)] ${
                         selected
                           ? 'border-[var(--accent-blue)] bg-[var(--accent-blue-soft)] text-[var(--text-primary)]'
                           : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
                       }`}
                     >
-                      {meta[lang]}
+                      {cmd.command}
                     </button>
                   );
                 })}
+              </div>
+
+              {/* Pipeline: Jev -> Cuestionario -> DAG -> PNGs */}
+              <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-elevated)]/80 p-3">
+                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                    {t.orchestratorPipelineLabel}
+                  </span>
+                  <span className="truncate font-mono text-[11px] text-[var(--accent-green)]">
+                    {activeSlashSpec.vaultTarget}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {PIPELINE_STAGES.map((stage, idx) => {
+                    const isStageActive = activeSlashSpec.activeStages.includes(stage.id);
+                    return (
+                      <div key={stage.id} className="flex items-center gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-xs transition-colors ${
+                            isStageActive
+                              ? 'border-[var(--accent-green)]/50 bg-[var(--accent-green-soft)] text-[var(--text-primary)]'
+                              : 'border-[var(--border-hairline)] bg-[var(--bg-void)] text-[var(--text-muted)]'
+                          }`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              isStageActive ? 'bg-[var(--accent-green)]' : 'bg-[var(--dot-inactive)]'
+                            }`}
+                          />
+                          <span>{lang === 'es' ? stage.es : stage.en}</span>
+                        </span>
+                        {idx < PIPELINE_STAGES.length - 1 ? (
+                          <span aria-hidden="true" className="font-mono text-xs text-[var(--text-muted)]">
+                            -&gt;
+                          </span>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <p className="mt-3 text-xs leading-relaxed text-[var(--text-secondary)]">
+                  {lang === 'es' ? activeSlashSpec.summaryEs : activeSlashSpec.summaryEn}
+                </p>
+              </div>
+
+              {/* Unified contract steps */}
+              <div>
+                <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                  {t.orchestratorContractLabel}
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {t.orchestratorContractSteps.map((step) => (
+                    <div
+                      key={step}
+                      className="flex items-center gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-xs text-[var(--text-primary)]"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent-blue)]"
+                      />
+                      <span className="truncate">{step}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
               <span>{frame4.subtitle}</span>
-              <span className="font-mono text-[var(--text-muted)]">{t.islandCaption}</span>
+              <span className="font-mono text-[var(--text-muted)]">{t.orchestratorCaption}</span>
             </div>
           </article>
         </div>

@@ -44,8 +44,24 @@
 }
 
 .loom-dot-matrix {
+  position: relative;
+}
+
+.loom-dot-matrix::before {
+  content: "";
+  position: fixed;
+  inset: -20px;
+  z-index: 1;
+  pointer-events: none;
   background-image: radial-gradient(circle, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
   background-size: 20px 20px;
+  will-change: transform;
+  animation: loomDotMatrixDrift 18s linear infinite;
+}
+
+@keyframes loomDotMatrixDrift {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(20px, 20px, 0); }
 }
 
 .loom-glass-panel {
@@ -136,6 +152,10 @@
 @media (prefers-reduced-motion: reduce) {
   .loom-curtain {
     display: none !important;
+  }
+  .loom-dot-matrix::before {
+    animation: none !important;
+    transform: none !important;
   }
   .loom-magnetic,
   .loom-clip-line,
